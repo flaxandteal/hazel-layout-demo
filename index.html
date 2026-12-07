@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knockmany control centre</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<style>
+/* VOICE: calm control room; quiet chrome so status and the site carry the colour
+   IDEA: a survey field-book clipped over the real ground
+   PICTURE: the real satellite map / the point-cloud scan, full bleed
+   COLOUR and TYPE: warm stone neutrals; colour only for status (red alert, amber warning, green ok); Inter
+   LAYOUT: map full bleed; collapsible left results, right context panel opened by buttons, tool dock at the bottom */
+:root{color-scheme:light dark;
+--panel:light-dark(#f7f5f0,#23221f);--panel2:light-dark(#efece5,#2c2a26);--card:light-dark(#fffdf9,#2f2d29);
+--line:light-dark(#dcd7cc,#423f39);--ink:light-dark(#1f1e1b,#f1eee7);--muted:light-dark(#5e5a51,#b9b3a7);
+--act:light-dark(#2a2925,#ece8df);--actInk:light-dark(#ffffff,#1f1e1b);
+--red:light-dark(#b42318,#f97066);--redBg:light-dark(#fbe7e4,#4a2420);--amber:light-dark(#a15c07,#fdb022);--amberBg:light-dark(#fcefd6,#4a3818);
+--green:light-dark(#2f7d4f,#6cc58f);--shadow:0 10px 30px rgba(20,18,14,.18),0 2px 6px rgba(20,18,14,.10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#20231d;color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:2px solid #3d7bd9;outline-offset:2px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#map,#scene{position:absolute;inset:0}
+#scene{display:none;background:radial-gradient(circle at 50% 55%,#3a463d,#121713)}
+body.v3d #scene{display:block}body.v3d #map{visibility:hidden}
+.float{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+.top{position:absolute;z-index:6;top:16px;left:16px;right:16px;display:grid;grid-template-columns:1fr minmax(0,540px) 1fr;align-items:start;gap:12px;pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:8px 14px 8px 8px;position:static;justify-self:start}
+.brand b{display:block;font-size:16px}.brand small{color:var(--muted);font-size:11px}
+.mark{width:36px;height:36px;border-radius:10px;background:var(--act);color:var(--actInk);display:grid;place-items:center}
+.search{position:static;width:100%;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px}
+.search input{flex:1;border:0;background:none;font-size:15px;padding:8px 0;outline:none}
+.kbd{font-size:11px;color:var(--muted);background:var(--panel2);border-radius:6px;padding:3px 6px}
+.acts{display:flex;gap:8px;justify-self:end}
+.btn{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 12px;border-radius:11px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);font-weight:600;font-size:13px;white-space:nowrap}
+.btn.on{background:var(--act);color:var(--actInk);border-color:var(--act)}
+.btn .n{background:var(--red);color:#fff;border-radius:9px;font-size:11px;padding:1px 6px}
+.btn.alert{color:var(--red)}.btn.alert.on{color:var(--actInk)}
+.pbtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 12px;border-radius:10px;font-weight:600;font-size:13px;background:var(--card);border:1px solid var(--line)}
+.pbtn.dark{background:var(--act);color:var(--actInk);border-color:var(--act)}
+.ib{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+/* left */
+#left{top:84px;left:16px;bottom:96px;width:340px;display:flex;flex-direction:column;overflow:hidden;transition:width .2s}
+.types{display:flex;gap:2px;padding:8px;border-bottom:1px solid var(--line)}
+.types button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0;border-radius:10px;font-size:11px;font-weight:500;min-height:48px}
+.types button.on{background:var(--act);color:var(--actInk)}
+.types button[data-t=alert]:not(.on){color:var(--red)}
+.lhead{display:flex;align-items:center;gap:8px;padding:12px 14px 6px}
+.lhead h2{margin:0;font-size:19px;flex:1}.lhead small{display:block;color:var(--muted);font-size:11px;font-weight:600}
+.list{flex:1;overflow:auto;padding:6px 10px 12px;display:flex;flex-direction:column;gap:8px}
+.card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+.card .row{display:flex;align-items:center;gap:10px}
+.tile{width:40px;height:40px;border-radius:10px;background:var(--panel2);display:grid;place-items:center;flex:none}
+.card .t{flex:1}.card .t b{display:block;font-size:14px}.card .t span{color:var(--muted);font-size:12px}
+.kind{font-size:10px;font-weight:700;letter-spacing:.04em;color:var(--muted)}
+.card.alert .tile{background:var(--redBg);color:var(--red)}.card.alert .kind{color:var(--red)}
+.card.warn .tile{background:var(--amberBg);color:var(--amber)}.card.warn .kind{color:var(--amber)}
+.card.sel{border-color:var(--act);box-shadow:0 0 0 1px var(--act)}
+.card.sel .tile{background:var(--act);color:var(--actInk)}
+.more{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.metric{background:var(--panel);border-radius:10px;padding:8px}
+.metric b{font-size:16px;display:block}.metric span{font-size:11px;color:var(--muted)}
+.metric.bad b{color:var(--red)}.metric.warnv b{color:var(--amber)}
+.spark{background:var(--panel);border-radius:10px;padding:6px 8px}
+.spark svg{width:100%;height:46px;display:block}
+.spark small{color:var(--muted);font-size:11px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.note{font-size:12px;color:var(--muted)}
+/* collapsed rails */
+#left.collapsed{width:64px}
+#left.collapsed .lhead h2,#left.collapsed .lhead small,#left.collapsed .list,#left.collapsed .types button span{display:none}
+#left.collapsed .types{flex-direction:column;border:0}
+#left.collapsed .lhead{order:-1;justify-content:center;padding:10px 0 0}
+#left.collapsed .lhead>div{display:none}
+#left.collapsed .colbtn svg{transform:rotate(180deg)}
+/* right */
+#right{top:84px;right:16px;bottom:96px;width:350px;display:none;flex-direction:column;overflow:hidden}
+#right.open{display:flex}
+.rhead{display:flex;align-items:center;gap:8px;padding:14px 12px 10px 16px;border-bottom:1px solid var(--line)}
+.rhead h2{margin:0;font-size:17px;flex:1}.rhead small{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.rbody{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.trail{display:flex;flex-direction:column;align-items:center}
+.trail button.step{width:calc(100% - 28px);margin-bottom:-6px;display:flex;align-items:center;gap:8px;padding:8px 12px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:12px;text-align:left}
+.trail button.step:nth-child(2){width:calc(100% - 14px)}
+.trail .cur{width:100%;position:relative}
+.sub{font-size:12px;font-weight:700;color:var(--muted);margin:8px 2px 0;display:flex;justify-content:space-between}
+.rel .kind{color:var(--muted)}
+.empty{color:var(--muted);font-size:13px;padding:20px 8px;text-align:center}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px}.kv dt{color:var(--muted)}.kv dd{margin:0}
+/* dock */
+.dock{position:absolute;z-index:6;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px;border-radius:18px}
+.dock>button,.vbtn{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px;min-height:48px;padding:6px 4px;border-radius:12px;font-size:11px;font-weight:500}
+.dock>button.on,.vbtn.on{background:var(--act);color:var(--actInk)}
+.dock>.vbtn{flex-direction:row;gap:7px;padding:8px 12px;min-width:0;background:var(--panel2);font-weight:600;font-size:13px}
+.sep{width:1px;height:32px;background:var(--line);margin:0 4px}
+.pop{position:absolute;z-index:7;bottom:86px;left:50%;transform:translateX(-50%);width:min(420px,92vw);padding:14px;display:none}
+.pop.open{display:block}
+.pop h3{margin:0 0 10px;font-size:14px;display:flex;justify-content:space-between;align-items:center}
+.vpop{width:220px}
+.opt{display:flex;align-items:center;gap:10px;width:100%;padding:10px;border-radius:10px;text-align:left}
+.opt.on{background:var(--panel2);font-weight:600}
+.chk{display:flex;align-items:center;gap:10px;padding:8px 4px;font-size:13px}
+.chk input{width:18px;height:18px;accent-color:#2a2925}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);border-radius:20px;padding:7px 12px;font-size:12px;font-weight:600;min-height:36px;background:var(--card)}
+.chip.on{background:var(--act);color:var(--actInk);border-color:var(--act)}
+input[type=range]{width:100%;accent-color:#2a2925}
+.ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.ctrls{position:absolute;z-index:5;right:16px;bottom:48px;display:flex;padding:4px;border-radius:14px}
+.ctrls button{width:40px;height:40px;display:grid;place-items:center;border-radius:10px}
+.inside{position:absolute;z-index:5;left:50%;top:84px;transform:translateX(-50%);display:none}
+body.v3d .inside{display:inline-flex}
+/* map markers */
+.mk{width:14px;height:14px;border-radius:50%;background:#26251f;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);cursor:pointer;padding:0}
+.mk.stone{width:22px;height:22px;background:#f7f5f0;border:2px solid #26251f;font:700 9px Inter,sans-serif;color:#26251f;display:grid;place-items:center}
+.mk.alert{background:#d92d20;box-shadow:0 0 0 8px rgba(217,45,32,.3)}
+.mk.warn{background:#dc8a0b;box-shadow:0 0 0 6px rgba(220,138,11,.3)}
+.mk.sel{outline:3px solid #fff;outline-offset:3px}
+.mk.cluster{width:auto;height:auto;border-radius:16px;padding:4px 10px 4px 4px;display:flex;gap:6px;align-items:center;background:#26251f;color:#fff;font:600 12px Inter,sans-serif;border:2px solid #fff}
+.mk.cluster i{font-style:normal;background:#fff;color:#26251f;border-radius:10px;padding:1px 6px;font-size:11px}
+.mk.site{width:auto;height:auto;border-radius:8px;padding:4px 9px;background:#f7f5f0;color:#1f1e1b;border:0;font:600 12px Inter,sans-serif}
+.mlabel{font:500 11px Inter,sans-serif;color:#fff;background:rgba(15,15,12,.6);padding:2px 6px;border-radius:5px;pointer-events:none;white-space:nowrap}
+.hide{display:none!important}
+.menu{display:flex;flex-direction:column;gap:4px;font:600 12px Inter,sans-serif}
+.menu button{display:flex;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;background:#f2efe8;color:#1f1e1b;min-height:36px}
+.maplibregl-popup-content{border-radius:12px;padding:8px;background:#fffdf9}
+.maplibregl-ctrl-attrib{font-size:10px}
+/* 3D hotspots */
+#hot{position:absolute;inset:0;pointer-events:none;z-index:4;display:none}
+body.v3d #hot{display:block}
+.hs{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;align-items:center;gap:5px;padding:3px 8px 3px 4px;border-radius:12px;background:rgba(247,245,240,.95);color:#1f1e1b;font:600 11px Inter,sans-serif;white-space:nowrap}
+.hs i{width:10px;height:10px;border-radius:50%;background:#26251f}
+.hs.alert{background:#d92d20;color:#fff}.hs.alert i{background:#fff}
+.hs.sel{background:#26251f;color:#fff}.hs.sel i{background:#fff}
+.hs.stone i{background:#fff;border:2px solid #26251f}
+.yearlbl{position:absolute;z-index:4;left:50%;bottom:92px;transform:translateX(-50%);color:#e9e4d6;font-size:12px;display:none}
+body.v3d .yearlbl{display:block}
+/* resource sheet */
+#sheet{position:absolute;z-index:8;top:16px;right:16px;bottom:16px;width:min(64vw,920px);display:none;flex-direction:column;overflow:hidden}
+#sheet.open{display:flex}
+.shead{display:flex;gap:12px;align-items:center;padding:18px 18px 12px}
+.shead h2{margin:0;font-size:24px;flex:1}
+.tabs{display:flex;gap:4px;padding:0 14px;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{padding:10px 12px;font-weight:600;font-size:13px;border-bottom:2px solid transparent;color:var(--muted);white-space:nowrap}
+.tabs button.on{color:var(--ink);border-color:var(--ink)}
+.sbody{flex:1;overflow:auto;padding:18px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));align-content:start}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+.box h4{margin:0 0 8px;font-size:13px}
+.big svg{width:100%;height:160px;display:block}
+.sample{position:absolute;z-index:5;left:50%;bottom:2px;transform:translateX(-50%);font-size:10px;color:#ddd;text-shadow:0 1px 2px #000}
+@media (max-width:760px){#left{width:calc(100vw - 32px)}#right{width:calc(100vw - 32px)}.brand small,.kbd,.acts .lbl{display:none}#sheet{width:calc(100vw - 32px)}.dock{max-width:calc(100vw - 16px);overflow-x:auto}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.4A1 1 0 0 0 3 7.3v12.1a1 1 0 0 0 1.4.9l3.7-1.8a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.2a1 1 0 0 0 .6-.9V5.4a1 1 0 0 0-1.4-.9l-3.7 1.8a2 2 0 0 1-1.8 0Z"/><path d="M15 6v15"/><path d="M9 3v15"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+<symbol id="i-stone" viewBox="0 0 24 24"><path d="M8 3 4 9l2 10 8 2 6-6-2-10z"/></symbol>
+<symbol id="i-zone" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="i-sensor" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+<symbol id="i-cube" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-bookmark" viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></symbol>
+<symbol id="i-chevl" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="i-chevr" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-chevu" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54L22 3z"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-record" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M8 13h8"/><path d="M8 17h8"/></symbol>
+<symbol id="i-door" viewBox="0 0 24 24"><path d="M13 4h3a2 2 0 0 1 2 2v14"/><path d="M2 20h3"/><path d="M13 20h9"/><path d="M10 12v.01"/><path d="M13 4.56v16.88a.5.5 0 0 1-.63.48L5 20V5.56a1 1 0 0 1 .76-.97l6.62-1.66a.5.5 0 0 1 .62.49Z"/></symbol>
+</svg>
+
+<div id="map" aria-label="Map of Knockmany Tomb"></div>
+<div id="scene" aria-label="3D scan of Knockmany Tomb"></div>
+<div id="hot"></div>
+
+<div class="top">
+  <div class="brand float"><span class="mark"><svg class="i"><use href="#i-map"/></svg></span><span><b>Knockmany</b><small>Site monitoring</small></span></div>
+  <label class="search float"><svg class="i"><use href="#i-search"/></svg><span class="hide">Search</span><input id="q" type="search" placeholder="Search stones, sensors, zones, records…" autocomplete="off"><span class="kbd">⌘K</span></label>
+  <div class="acts">
+    <button class="btn alert" data-panel="alerts" aria-label="Alerts"><svg class="i"><use href="#i-alert"/></svg><span class="lbl">Alerts</span><span class="n" id="alertN">2</span></button>
+    <button class="btn" data-panel="related" aria-label="Related"><svg class="i"><use href="#i-link"/></svg><span class="lbl">Related</span></button>
+    <button class="btn" data-panel="info" aria-label="Site info"><svg class="i"><use href="#i-info"/></svg><span class="lbl">Site info</span></button>
+    <button class="btn" data-panel="saved" aria-label="Saved"><svg class="i"><use href="#i-bookmark"/></svg></button>
+  </div>
+</div>
+
+<aside id="left" class="float" aria-label="Results">
+  <div class="types" id="types"></div>
+  <div class="lhead"><div style="flex:1"><small id="lctx">KNOCKMANY TOMB</small><h2 id="ltitle">Sensors</h2></div><button class="ib colbtn" id="colL" aria-label="Collapse results panel"><svg class="i"><use href="#i-chevl"/></svg></button></div>
+  <div class="list" id="list"></div>
+</aside>
+
+<aside id="right" class="float" aria-label="Context panel">
+  <div class="rhead"><div style="flex:1"><small id="rctx"></small><h2 id="rtitle"></h2></div><button class="ib" id="closeR" aria-label="Close panel"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="rbody" id="rbody"></div>
+</aside>
+
+<button class="btn inside" id="inside"><svg class="i"><use href="#i-door"/></svg><span>Go inside</span></button>
+<div class="yearlbl" id="yearlbl">Scan · October 2026 · outer + inner · procedural stand-in</div>
+
+<div class="dock float" role="toolbar" aria-label="Tools">
+  <button class="vbtn" id="viewBtn" aria-haspopup="true"><svg class="i"><use href="#i-map"/></svg><span id="viewLbl">Map</span><svg class="i" style="width:14px"><use href="#i-chevu"/></svg></button>
+  <span class="sep"></span>
+  <button data-tool="timeline"><svg class="i"><use href="#i-clock"/></svg>Timeline</button>
+  <button data-tool="layers"><svg class="i"><use href="#i-layers"/></svg>Layers</button>
+  <button data-tool="filters"><svg class="i"><use href="#i-filter"/></svg>Filters</button>
+  <button data-tool="scan"><svg class="i"><use href="#i-sliders"/></svg>Scan</button>
+  <button data-tool="measure"><svg class="i"><use href="#i-ruler"/></svg>Measure</button>
+  <button data-tool="more"><svg class="i"><use href="#i-more"/></svg>More</button>
+</div>
+<div class="pop float vpop" id="vpop"></div>
+<div class="pop float" id="tpop"></div>
+
+<div class="ctrls float"><button id="zin" aria-label="Zoom in"><svg class="i"><use href="#i-plus"/></svg></button><button id="zout" aria-label="Zoom out"><svg class="i"><use href="#i-minus"/></svg></button><button id="home" aria-label="Recentre on the site"><svg class="i"><use href="#i-locate"/></svg></button></div>
+
+<section id="sheet" class="float" aria-label="Resource record"></section>
+<div class="sample">Prototype · sample readings and records · imagery © Esri, Maxar</div>
+
+<script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+{
+const C=[-7.157667,54.448517], LAT=C[1];
+const m2ll=(e,n)=>[C[0]+e/(111320*Math.cos(LAT*Math.PI/180)),C[1]+n/111320];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ico=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
+const TYPES=[['site','Site','pin'],['stone','Stones','stone'],['zone','Zones','zone'],['sensor','Sensors','sensor'],['alert','Alerts','alert'],['scan','Scans','scan']];
+const TI=Object.fromEntries(TYPES.map(t=>[t[0],t]));
+const series=(base,amp,drift)=>Array.from({length:28},(_,i)=>+(base+drift*i/27+amp*Math.sin(i*1.3)+amp*0.4*Math.cos(i*2.7)).toFixed(1));
+const R={
+ site:{type:'site',name:'Knockmany Tomb',sub:'Neolithic passage tomb · Augher, Co. Tyrone',e:0,n:0},
+ cairn:{type:'zone',name:'Cairn mound',sub:'Zone · outer earthwork',e:0,n:0},
+ chamber:{type:'zone',name:'Chamber',sub:'Zone · inner tomb',e:0,n:0,inner:1},
+ passage:{type:'zone',name:'Passage',sub:'Zone · south-west entrance',e:-3,n:-4,inner:1},
+ clearing:{type:'zone',name:'Forest clearing',sub:'Zone · open ground east',e:38,n:2},
+ 'S-02':{type:'sensor',name:'S-02 · Chamber air',sub:'9.6°C · 91% RH',e:0.2,n:0.3,inner:1,st:'ok',t:9.6,rh:91,bat:77,rhS:series(89,1.2,2)},
+ 'S-05':{type:'sensor',name:'S-05 · Chamber floor',sub:'Humidity 98% · above threshold',e:-1.2,n:-0.8,inner:1,st:'alert',t:9.1,rh:98,bat:64,rhS:series(92,1,6)},
+ 'S-07':{type:'sensor',name:'S-07 · Chamber east wall',sub:'Mounted on stone C5',e:2.6,n:0.4,inner:1,st:'ok',t:9.8,rh:94,bat:82,rhS:series(89,1.3,5)},
+ 'S-09':{type:'sensor',name:'S-09 · Cairn surface',sub:'Surface 6.1°C · dry',e:-7,n:6,st:'ok',t:6.1,rh:71,bat:90,rhS:series(74,4,-3)},
+ 'S-11':{type:'sensor',name:'S-11 · Soil probe 6 m',sub:'Moisture 41% · battery low',e:6,n:-9,st:'warn',t:8.4,rh:41,bat:12,rhS:series(40,1,1)},
+ 'W-1':{type:'sensor',name:'W-1 · Weather station',sub:'Outside air 6.3°C · 84% RH',e:40,n:3,st:'ok',t:6.3,rh:84,bat:95,rhS:series(82,6,0)},
+ 'A-1':{type:'alert',name:'High humidity in chamber',sub:'S-05 · 98% RH · raised 2 h ago',lvl:'alert',at:'S-05'},
+ 'A-2':{type:'alert',name:'Low battery on soil probe',sub:'S-11 · 12% · raised yesterday',lvl:'warn',at:'S-11'},
+ 'SC-26':{type:'scan',name:'Scan · October 2026',sub:'Outer + inner · 41 M points',when:'Oct 2026'},
+ 'SC-27':{type:'scan',name:'Scan · October 2027',sub:'Planned · repeat survey',when:'Oct 2027'},
+ 'D-1':{type:'record',name:'Sensor placement decision',sub:'Document · Oct 2026'}
+};
+const stonePos=[[-2.4,0.6],[-1.4,2.0],[0.4,2.5],[2.2,1.6],[2.8,-0.4],[1.4,-2.0],[-1.2,-2.2]];
+stonePos.forEach(([e,n],i)=>{R['C'+(i+1)]={type:'stone',name:'Stone C'+(i+1),sub:['Orthostat · west wall','Orthostat · north-west','Backstone · carved circles','Orthostat · north-east','Carved orthostat · east wall','Orthostat · south-east','Jamb · passage mouth'][i],e,n,inner:1,cond:i===4?'Watch: surface flaking noted':'Stable since Oct 2026'};});
+const REL=[['S-07','mounted on','C5'],['S-07','located in','chamber'],['S-05','located in','chamber'],['S-02','located in','chamber'],['S-07','near alert','A-1'],['S-07','compared with','W-1'],['S-07','captured in','SC-26'],['S-07','documented by','D-1'],['A-1','raised by','S-05'],['A-2','raised by','S-11'],['chamber','part of','site'],['passage','part of','site'],['cairn','part of','site'],['clearing','part of','site'],['C3','located in','chamber'],['C5','located in','chamber'],['C1','located in','chamber'],['C2','located in','chamber'],['C4','located in','chamber'],['C6','located in','chamber'],['C7','located in','passage'],['SC-26','captured','site'],['S-11','located in','cairn'],['S-09','located in','cairn'],['W-1','located in','clearing'],['D-1','about','S-07']];
+const INV={'mounted on':'carries','located in':'contains','near alert':'near','compared with':'compared with','captured in':'captured','documented by':'documents','raised by':'raised','part of':'has part','captured':'captured in','about':'documented by'};
+const related=id=>{const out=[];for(const [a,r,b] of REL){if(a===id)out.push([r,b]);else if(b===id)out.push([INV[r]||r,a]);}return out;};
+const S={type:'sensor',sel:'S-07',trail:['S-07'],panel:null,tool:null,view:'map',inside:false,q:'',layers:{stone:1,sensor:1,zone:1,alert:1,extent:1},status:{ok:1,warn:1,alert:1},year:1,pt:1.6,measure:[]};
+const $=id=>document.getElementById(id);
+const statusCls=r=>r.st==='alert'||r.lvl==='alert'?'alert':(r.st==='warn'||r.lvl==='warn'?'warn':'');
+const spark=(arr,w=280,h=46,thr)=>{const mn=Math.min(...arr,thr??Infinity)-1,mx=Math.max(...arr,thr??-Infinity)+1;const x=i=>4+i*(w-8)/(arr.length-1),y=v=>h-4-(v-mn)/(mx-mn)*(h-8);const p=arr.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${thr!=null?`<path d="M4 ${y(thr)}H${w-4}" stroke="var(--red)" stroke-dasharray="4 4" fill="none"/>`:''}<path d="${p}" stroke="var(--ink)" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/></svg>`;};
+
+function detail(id){const r=R[id];
+ if(r.type==='sensor')return `<div class="metrics"><div class="metric"><b>${r.t}°C</b><span>Temperature</span></div><div class="metric ${r.rh>=95?'bad':''}"><b>${r.rh}%</b><span>${id==='S-11'?'Soil moisture':'Rel. humidity'}</span></div><div class="metric ${r.bat<20?'warnv':''}"><b>${r.bat}%</b><span>Battery</span></div></div><div class="spark">${spark(r.rhS,280,46,id==='S-11'?null:95)}<small>${id==='S-11'?'Moisture':'Humidity'} · last 7 days${id==='S-11'?'':' · dashed line 95% threshold'}</small></div>`;
+ if(r.type==='stone')return `<p class="note" style="margin:0">${esc(r.cond)}. Compared across scan epochs once the 2027 scan lands.</p>`;
+ if(r.type==='alert')return `<p class="note" style="margin:0">Raised by ${esc(R[r.at].name)}. Open until acknowledged.</p>`;
+ if(r.type==='scan')return `<p class="note" style="margin:0">${esc(r.sub)}. Opens in the 3D view at this epoch.</p>`;
+ return `<p class="note" style="margin:0">${esc(r.sub)}</p>`;}
+function card(id,opts={}){const r=R[id];const t=TI[r.type]||['record','Record','record'];const sel=id===S.sel&&!opts.rel;
+ const kind=opts.rel?opts.rel.toUpperCase():(t[1].replace(/s$/,'').toUpperCase()+(r.st==='alert'?' · ALERT':r.st==='warn'?' · WARNING':''));
+ return `<div class="card ${statusCls(r)} ${sel?'sel':''} ${opts.rel?'rel':''}"><button class="row" style="width:100%;text-align:left" data-pick="${id}" ${opts.rel?'data-push="1"':''}><span class="tile">${ico(t[2])}</span><span class="t"><span class="kind">${esc(kind)}</span><b>${esc(r.name)}</b><span>${esc(r.sub)}</span></span>${ico(opts.rel?'plus':'chevr')}</button>${sel&&!opts.compact?`<div class="more">${detail(id)}<div class="two"><button class="pbtn dark" data-open="${id}">${ico('record')}Open record</button><button class="pbtn" data-3d="${id}">${ico(S.view==='3d'?'map':'cube')}${S.view==='3d'?'Show on map':'View in 3D'}</button></div></div>`:''}</div>`;}
+function renderTypes(){ $('types').innerHTML=TYPES.map(([k,l,i])=>`<button data-type="${k}" class="${S.type===k&&!S.q?'on':''}" data-t="${k}" aria-label="${l}">${ico(i)}<span>${l}</span></button>`).join(''); }
+function visible(id){const r=R[id];if(r.type==='sensor'&&!S.status[r.st])return false;return true;}
+function renderList(){renderTypes();
+ let ids=Object.keys(R).filter(id=>R[id].type!=='record');
+ if(S.q){const q=S.q.toLowerCase();ids=ids.filter(id=>(R[id].name+' '+R[id].sub).toLowerCase().includes(q));$('lctx').textContent='SEARCH · '+ids.length+' RESULTS';$('ltitle').textContent='“'+S.q+'”';}
+ else{ids=ids.filter(id=>R[id].type===S.type&&visible(id));$('lctx').textContent='KNOCKMANY TOMB · '+ids.length;$('ltitle').textContent=S.type==='sensor'?'Live readings':TI[S.type][1];}
+ $('list').innerHTML=ids.length?ids.map(id=>card(id)).join(''):'<p class="empty">Nothing matches. Try another type or clear the filters.</p>';}
+function renderRight(){const p=S.panel;$('right').classList.toggle('open',!!p);document.querySelectorAll('[data-panel]').forEach(b=>b.classList.toggle('on',b.dataset.panel===p));if(!p)return;
+ let h='';
+ if(p==='related'){$('rctx').textContent='YOUR TRAIL · '+S.trail.length+(S.trail.length>1?' STEPS':' STEP');$('rtitle').textContent='Related';
+  if(!S.sel){h='<p class="empty">Select a resource to see what it is linked to.</p>';}
+  else{const tr=S.trail;h='<div class="trail">'+tr.slice(0,-1).map((id,i)=>`<button class="step" data-back="${i}">${ico(TI[R[id].type]?.[2]||'record')}<span style="flex:1"><b>${esc(R[id].name)}</b></span>${ico('chevr')}</button>`).join('')+`<div class="cur">${card(tr[tr.length-1],{compact:1})}</div></div>`;
+   const rel=related(S.sel);h+=`<div class="sub"><span>Linked to ${esc(R[S.sel].name.split(' · ')[0])}</span><span>${rel.length}</span></div>`+rel.map(([r,id])=>card(id,{rel:r})).join('')+'<p class="note">Pick a linked resource to stack it on your trail.</p>';}}
+ if(p==='alerts'){$('rctx').textContent='OPEN ALERTS';$('rtitle').textContent='Alerts';h=['A-1','A-2'].map(id=>card(id,{rel:R[id].lvl==='alert'?'alert · open':'warning · open'})).join('')+'<p class="note">Thresholds come from the sensor records. Acknowledging an alert would be logged as an event in Arches.</p>';}
+ if(p==='info'){$('rctx').textContent='SITE';$('rtitle').textContent='Knockmany Tomb';h=`<div class="box"><dl class="kv"><dt>Type</dt><dd>Neolithic passage tomb</dd><dt>Also known as</dt><dd>Annia’s Cove</dd><dt>Place</dt><dd>Knockmany Forest, Augher, Co. Tyrone</dd><dt>Record</dt><dd>Sites and Monuments Record, Northern Ireland</dd><dt>Monitoring</dt><dd>6 sensors, hourly readings</dd><dt>Scans</dt><dd>Outer + inner, October 2026</dd></dl></div><div class="box"><h4>Conditions today</h4><p class="note" style="margin:0">Chamber humidity is high after a wet week; one alert is open. Outside air 6.3°C.</p></div>`;}
+ if(p==='saved'){$('rctx').textContent='SAVED';$('rtitle').textContent='Saved views';h='<p class="empty">Nothing saved yet. A saved view would keep the map position, layers, filters and trail.</p>';}
+ $('rbody').innerHTML=h;}
+function select(id,{push=false,fly=true}={}){if(!R[id])return;S.sel=id;
+ if(push){if(!S.trail.includes(id))S.trail.push(id);}else S.trail=[id];
+ if(R[id].type&&TYPES.some(t=>t[0]===R[id].type)&&!S.q&&!push)S.type=R[id].type;
+ if(!S.panel||S.panel==='related')S.panel='related';
+ renderList();renderRight();updateMarkers();
+ if(fly&&S.view==='map'&&R[id].e!=null&&map){const ll=m2ll(R[id].e,R[id].n);map.easeTo({center:ll,zoom:Math.max(map.getZoom(),R[id].inner?19.6:17.6),duration:600});}
+ if(S.view==='3d'&&window.K3)window.K3.focus(id);}
+/* events */
+document.addEventListener('click',ev=>{const t=ev.target.closest('button');if(!t)return;
+ if(t.dataset.type){S.type=t.dataset.type;S.q='';$('q').value='';$('left').classList.remove('collapsed');renderList();return;}
+ if(t.dataset.pick){select(t.dataset.pick,{push:!!t.dataset.push});return;}
+ if(t.dataset.back!=null){const i=+t.dataset.back;S.trail=S.trail.slice(0,i+1);S.sel=S.trail[i];renderList();renderRight();updateMarkers();return;}
+ if(t.dataset.panel){S.panel=S.panel===t.dataset.panel?null:t.dataset.panel;renderRight();return;}
+ if(t.dataset.open){openSheet(t.dataset.open);return;}
+ if(t.dataset['3d']){const id=t.dataset['3d'];if(S.view==='3d')setView('map');else{setView('3d');window.K3&&window.K3.focus(id);}return;}
+ if(t.dataset.tool){S.tool=S.tool===t.dataset.tool?null:t.dataset.tool;renderTool();return;}
+ if(t.dataset.v){setView(t.dataset.v);$('vpop').classList.remove('open');return;}
+ if(t.dataset.st){S.status[t.dataset.st]=!S.status[t.dataset.st];renderTool();renderList();updateMarkers();return;}
+ if(t.dataset.yr!=null){return;}
+});
+$('colL').onclick=()=>$('left').classList.toggle('collapsed');
+$('closeR').onclick=()=>{S.panel=null;renderRight();};
+$('q').addEventListener('input',e=>{S.q=e.target.value.trim();renderList();});
+$('viewBtn').onclick=()=>{const v=$('vpop');v.classList.toggle('open');v.innerHTML=`<h3>View</h3>${[['map','Map','map','Satellite map with stones, sensors and zones'],['3d','3D scan','cube','Joined outer + inner scan; go inside from there']].map(([k,l,i,d])=>`<button class="opt ${S.view===k?'on':''}" data-v="${k}">${ico(i)}<span><b>${l}</b><br><span class="note">${d}</span></span></button>`).join('')}`;S.tool=null;renderTool();};
+$('inside').onclick=()=>window.K3&&window.K3.setInside(!S.inside);
+function setView(v){S.view=v;document.body.classList.toggle('v3d',v==='3d');$('viewLbl').textContent=v==='3d'?'3D scan':'Map';$('viewBtn').querySelector('use').setAttribute('href',v==='3d'?'#i-cube':'#i-map');renderList();
+ if(v==='3d'){if(window.K3)window.K3.show();else if(window.K3load)window.K3load();}}
+const YEARS=['Oct 2026 scan','Today · 7 Dec 2026','Oct 2027 scan (planned)','Oct 2028 scan (planned)'];
+function renderTool(){document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===S.tool));const p=$('tpop');p.classList.toggle('open',!!S.tool);if(!S.tool)return;$('vpop').classList.remove('open');
+ const close=`<button class="ib" data-tool="${S.tool}" aria-label="Close tool">${ico('x')}</button>`;let h='';
+ if(S.tool==='timeline')h=`<h3>Timeline ${close}</h3><input type="range" min="0" max="3" step="1" value="${S.year}" id="yr" aria-label="Point in time"><div class="ticks"><span>Oct 2026</span><span>Today</span><span>2027</span><span>2028</span></div><p class="note" id="yrnote">${YEARS[S.year]}. Scans are the fixed points; sensor readings fill the time between.</p>`;
+ if(S.tool==='layers')h=`<h3>Layers ${close}</h3>${[['stone','Stones'],['sensor','Sensors'],['zone','Zones'],['alert','Alerts'],['extent','Scan extent']].map(([k,l])=>`<label class="chk"><input type="checkbox" data-layer="${k}" ${S.layers[k]?'checked':''}>${l}</label>`).join('')}`;
+ if(S.tool==='filters')h=`<h3>Filters ${close}</h3><p class="note" style="margin-top:0">Sensor status</p><div class="chips">${[['ok','Online'],['warn','Warning'],['alert','Alert']].map(([k,l])=>`<button class="chip ${S.status[k]?'on':''}" data-st="${k}">${l}</button>`).join('')}</div>`;
+ if(S.tool==='scan')h=`<h3>Scan settings ${close}</h3><label class="note" for="pt">Point size</label><input type="range" id="pt" min="0.6" max="4" step="0.1" value="${S.pt}"><p class="note">Applies to the 3D scan. ${S.view==='3d'?'':'Switch the view to 3D scan to see it.'}</p>`;
+ if(S.tool==='measure')h=`<h3>Measure ${close}</h3><p class="note" id="mnote">${S.measure.length<2?'Click two points on the map.':''}</p>`;
+ if(S.tool==='more')h=`<h3>More tools ${close}</h3><p class="note" style="margin:0">Room for what comes next: compare two scan epochs, annotate the scan, export a view. Each would be one more button in the dock.</p>`;
+ p.innerHTML=h;if(S.tool==='measure')showMeasure();}
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='yr'){S.year=+t.value;$('yrnote').textContent=YEARS[S.year]+'. Scans are the fixed points; sensor readings fill the time between.';$('yearlbl').textContent=(S.year>=2?'Scan · '+YEARS[S.year]+' · not captured yet, showing 2026':'Scan · October 2026 · outer + inner')+' · procedural stand-in';}
+ if(t.dataset&&t.dataset.layer){S.layers[t.dataset.layer]=t.checked?1:0;updateMarkers();}
+ if(t.id==='pt'){S.pt=+t.value;window.K3&&window.K3.points(S.pt);}});
+/* sheet */
+function openSheet(id){const r=R[id];const tabs={sensor:['Overview','Readings','Condition','Relations','Documents'],stone:['Overview','Condition by scan','Carvings','Relations','Documents'],zone:['Overview','Sensors','Relations'],alert:['Overview','History','Relations'],scan:['Overview','Coverage','Relations'],site:['Overview','Monitoring','Scans','Relations','Documents']}[r.type]||['Overview','Relations'];
+ const rel=related(id);
+ $('sheet').innerHTML=`<div class="shead"><span class="tile" style="width:46px;height:46px">${ico(TI[r.type]?.[2]||'record')}</span><div style="flex:1"><span class="kind">${esc((TI[r.type]?.[1]||'Record').toUpperCase())}</span><h2>${esc(r.name)}</h2></div><button class="pbtn" data-3d="${id}">${ico('cube')}View in 3D</button><button class="ib" id="closeS" aria-label="Close record">${ico('x')}</button></div><div class="tabs" role="tablist">${tabs.map((t,i)=>`<button class="${i?'':'on'}" role="tab">${t}</button>`).join('')}</div><div class="sbody">${r.type==='sensor'?`<div class="box big" style="grid-column:1/-1"><h4>${id==='S-11'?'Soil moisture':'Relative humidity'} · 28 days</h4>${spark(r.rhS.concat(r.rhS).slice(0,56),800,160,id==='S-11'?null:95)}</div>`:''}<div class="box"><h4>Summary</h4><p class="note" style="margin:0">${esc(r.sub)}</p>${r.cond?`<p class="note">${esc(r.cond)}</p>`:''}</div><div class="box"><h4>Linked (${rel.length})</h4>${rel.slice(0,6).map(([rr,x])=>`<p class="note" style="margin:4px 0"><b>${esc(rr)}</b> · ${esc(R[x].name)}</p>`).join('')}</div><div class="box"><h4>Where it is</h4><p class="note" style="margin:0">The map stays live behind this sheet with the resource highlighted. Close the sheet to carry on from the same trail.</p></div></div>`;
+ $('sheet').classList.add('open');$('closeS').onclick=()=>$('sheet').classList.remove('open');
+ $('sheet').querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{$('sheet').querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));});}
+/* map */
+let map=null;const markers={};
+function mkEl(id){const r=R[id];const b=document.createElement('button');b.type='button';b.setAttribute('aria-label',r.name);
+ b.className='mk '+(r.type==='stone'?'stone':'')+' '+statusCls(r);if(r.type==='stone')b.textContent=id;
+ b.addEventListener('click',e=>{e.stopPropagation();select(id,{fly:false});pinMenu(id);});return b;}
+function pinMenu(id){const r=R[id];if(r.e==null)return;const d=document.createElement('div');d.className='menu';
+ d.innerHTML=`<b style="padding:2px 4px 4px">${esc(r.name)}</b><button data-panel-open="related">${ico('link')}Related</button><button data-3d="${id}">${ico('cube')}View in 3D</button><button data-open="${id}">${ico('record')}Open record</button>`;
+ d.querySelector('[data-panel-open]').onclick=()=>{S.panel='related';renderRight();};
+ if(window._pop)window._pop.remove();window._pop=new maplibregl.Popup({closeButton:false,offset:16,maxWidth:'220px'}).setLngLat(m2ll(r.e,r.n)).setDOMContent(d).addTo(map);}
+function updateMarkers(){if(!map)return;const z=map.getZoom();const inner=z>=19.3;
+ for(const [id,m] of Object.entries(markers)){const r=R[id];let show=true;
+  if(id==='cluster')show=!inner&&(S.layers.stone||S.layers.sensor);
+  else if(id==='siteL')show=!inner;
+  else{if(r.inner&&!inner)show=false;if(r.type==='stone'&&!S.layers.stone)show=false;if(r.type==='sensor'&&(!S.layers.sensor||!S.status[r.st]))show=false;if(r.type==='sensor'&&r.st==='alert'&&!S.layers.alert)show=false;}
+  m.getElement().classList.toggle('hide',!show);m.getElement().classList.toggle('sel',id===S.sel);}
+ if(map.getLayer('extent'))map.setLayoutProperty('extent','visibility',S.layers.extent?'visible':'none');
+ if(map.getLayer('zones'))map.setLayoutProperty('zones','visibility',S.layers.zone?'visible':'none');
+ const cl=markers.cluster&&markers.cluster.getElement();if(cl){const inn=Object.keys(R).filter(id=>R[id].inner&&(R[id].type==='stone'||R[id].type==='sensor'));cl.classList.toggle('sel',inn.includes(S.sel));cl.innerHTML=`<i>${inn.length}</i>Chamber${inn.includes(S.sel)?' · '+esc(S.sel):''}`;}}
+function showMeasure(){if(!map)return;const pts=S.measure;const src=map.getSource('measure');if(src)src.setData({type:'Feature',geometry:{type:'LineString',coordinates:pts}});
+ const n=$('mnote');if(n&&pts.length>=2){let d=0;for(let i=1;i<pts.length;i++){const [a,b]=[pts[i-1],pts[i]];const dx=(b[0]-a[0])*111320*Math.cos(LAT*Math.PI/180),dy=(b[1]-a[1])*111320;d+=Math.hypot(dx,dy);}n.textContent=`Distance ${d<100?d.toFixed(1):Math.round(d)} m. Click again to start over.`;}}
+function initMap(){
+ const pack=fetch('tiles.json').then(r=>r.json());
+ maplibregl.addProtocol('kt',async p=>{const b64=(await pack)[p.url.slice(5)];if(!b64)throw new Error('no tile');return {data:Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer};});
+ map=new maplibregl.Map({container:'map',center:C,zoom:17.4,minZoom:14.5,maxZoom:21.5,maxBounds:[m2ll(-1100,-900),m2ll(1100,900)],attributionControl:{compact:true},
+  style:{version:8,sources:{sat:{type:'raster',tiles:['kt://{z}/{x}/{y}'],tileSize:256,minzoom:14,maxzoom:18,attribution:'Imagery © Esri, Maxar'}},layers:[{id:'bg',type:'background',paint:{'background-color':'#2c3329'}},{id:'sat',type:'raster',source:'sat',paint:{'raster-saturation':-0.25,'raster-brightness-max':0.92}}]}});
+ map.on('load',()=>{
+  const rect=(w,h,cx=0,cy=0)=>[[m2ll(cx-w/2,cy-h/2),m2ll(cx+w/2,cy-h/2),m2ll(cx+w/2,cy+h/2),m2ll(cx-w/2,cy+h/2),m2ll(cx-w/2,cy-h/2)]];
+  map.addSource('extent',{type:'geojson',data:{type:'Feature',geometry:{type:'Polygon',coordinates:rect(44,36,1,0)}}});
+  map.addLayer({id:'extent',type:'line',source:'extent',paint:{'line-color':'#ffffff','line-width':1.5,'line-dasharray':[3,2]}});
+  const circ=(r,n=48)=>[Array.from({length:n+1},(_,i)=>m2ll(r*Math.cos(i/n*2*Math.PI),r*0.85*Math.sin(i/n*2*Math.PI)))];
+  map.addSource('zones',{type:'geojson',data:{type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Polygon',coordinates:circ(13)}},{type:'Feature',geometry:{type:'Polygon',coordinates:circ(3.4)}}]}});
+  map.addLayer({id:'zones',type:'line',source:'zones',paint:{'line-color':'#f7f5f0','line-width':1,'line-opacity':0.7}});
+  map.addSource('measure',{type:'geojson',data:{type:'Feature',geometry:{type:'LineString',coordinates:[]}}});
+  map.addLayer({id:'measure',type:'line',source:'measure',paint:{'line-color':'#fdb022','line-width':3}});
+  for(const id of Object.keys(R)){const r=R[id];if(r.e==null||r.type==='zone'||r.type==='site')continue;markers[id]=new maplibregl.Marker({element:mkEl(id)}).setLngLat(m2ll(r.e,r.n)).addTo(map);}
+  const cl=document.createElement('button');cl.type='button';cl.className='mk cluster';cl.setAttribute('aria-label','Chamber: stones and sensors');cl.onclick=e=>{e.stopPropagation();map.easeTo({center:C,zoom:19.8,duration:700});};
+  markers.cluster=new maplibregl.Marker({element:cl}).setLngLat(C).addTo(map);
+  const sl=document.createElement('button');sl.type='button';sl.className='mk site';sl.textContent='Knockmany Tomb';sl.onclick=e=>{e.stopPropagation();select('site',{fly:false});};
+  markers.siteL=new maplibregl.Marker({element:sl,offset:[0,-34]}).setLngLat(C).addTo(map);
+  const lab=(t,e,n)=>{const d=document.createElement('div');d.className='mlabel';d.textContent=t;new maplibregl.Marker({element:d,anchor:'left',offset:[12,0]}).setLngLat(m2ll(e,n)).addTo(map);};
+  lab('W-1 weather station',40,3);lab('S-11 soil probe · 6 m',6,-9);lab('Scan extent · 2026',-21,19);
+  updateMarkers();});
+ map.on('zoom',updateMarkers);
+ map.on('click',e=>{if(S.tool==='measure'){if(S.measure.length>=2)S.measure=[];S.measure.push([e.lngLat.lng,e.lngLat.lat]);showMeasure();}else if(window._pop)window._pop.remove();});}
+$('zin').onclick=()=>S.view==='map'?map.zoomIn():window.K3&&window.K3.zoom(0.8);
+$('zout').onclick=()=>S.view==='map'?map.zoomOut():window.K3&&window.K3.zoom(1.25);
+$('home').onclick=()=>S.view==='map'?map.easeTo({center:C,zoom:17.4,bearing:0,pitch:0}):window.K3&&window.K3.setInside(false);
+window.KN={R,S,select,related,statusCls,esc};
+renderList();renderRight();
+try{initMap();}catch(err){$('map').innerHTML='<p class="empty" style="color:#fff">The map could not start in this browser.</p>';}
+}
+</script>
+<script type="module">
+let started=false;
+window.K3load=async()=>{if(started)return;started=true;
+ const THREE=await import('three');const {OrbitControls}=await import('three/addons/controls/OrbitControls.js');
+ const {R,S,select,esc}=window.KN;const el=document.getElementById('scene');
+ const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));el.appendChild(ren.domElement);
+ const scene=new THREE.Scene();const cam=new THREE.PerspectiveCamera(55,1,0.05,500);
+ const ctl=new OrbitControls(cam,ren.domElement);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.495;
+ let seed=11;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+ const cloud=(n,fn)=>{const p=new Float32Array(n*3),c=new Float32Array(n*3);for(let i=0;i<n;i++){const [x,y,z,r,g,b]=fn();p.set([x,y,z],i*3);c.set([r,g,b],i*3);}const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(p,3));geo.setAttribute('color',new THREE.BufferAttribute(c,3));return geo;};
+ const mat=new THREE.PointsMaterial({size:0.012*S.pt,vertexColors:true,sizeAttenuation:true});
+ const H=3.2,RX=13,RZ=11;
+ const mound=(x,z)=>{const d=Math.hypot(x/RX,z/RZ);return d<1?H*Math.cos(d*Math.PI/2):0;};
+ const outer=new THREE.Points(cloud(90000,()=>{const a=rnd()*Math.PI*2,rr=Math.sqrt(rnd())*26;const x=Math.cos(a)*rr,z=Math.sin(a)*rr;const y=mound(x,z)+(rnd()-0.5)*0.08;const g=0.32+rnd()*0.25,grass=y>0.05?1:0.85;return [x,y,z,0.28*grass+rnd()*0.1,g,0.2+rnd()*0.08];}),mat);
+ const stones=[[-2.4,0.6],[-1.4,2.0],[0.4,2.5],[2.2,1.6],[2.8,-0.4],[1.4,-2.0],[-1.2,-2.2]];
+ const inner=new THREE.Points(cloud(60000,()=>{const k=rnd();
+  if(k<0.62){const [e,n]=stones[Math.floor(rnd()*7)];const ang=Math.atan2(n,e)+Math.PI/2;const u=(rnd()-0.5)*1.3,v=rnd()*1.9,w=(rnd()-0.5)*0.35;const x=e+Math.cos(ang)*u+Math.cos(ang-Math.PI/2)*w,z=-(n+Math.sin(ang)*u+Math.sin(ang-Math.PI/2)*w);const s=0.48+rnd()*0.2;return [x,v,z,s,s*0.96,s*0.86];}
+  if(k<0.80){const a=rnd()*Math.PI*2,rr=Math.sqrt(rnd())*3.1;const s=0.32+rnd()*0.12;return [Math.cos(a)*rr,1.95+(rnd()-0.5)*0.25,Math.sin(a)*rr*0.85,s,s*0.95,s*0.85];}
+  if(k<0.93){const a=rnd()*Math.PI*2,rr=Math.sqrt(rnd())*2.6;const s=0.25+rnd()*0.1;return [Math.cos(a)*rr,0.02,Math.sin(a)*rr,s,s*0.9,s*0.7];}
+  const t=rnd();const side=rnd()<0.5?-1:1;const s=0.45+rnd()*0.15;return [-3*t-0.8+side*0.55*0.7,rnd()*1.3,4*t+1+side*0.55*0.7,s,s*0.95,s*0.85];}),mat);
+ scene.add(outer,inner);
+ const ground=new THREE.Mesh(new THREE.CircleGeometry(40,48),new THREE.MeshBasicMaterial({color:0x1d2419}));ground.rotation.x=-Math.PI/2;ground.position.y=-0.02;scene.add(ground);
+ const hot=document.getElementById('hot');const spots=[];
+ for(const [id,r] of Object.entries(R)){if(r.e==null||!(r.type==='stone'||r.type==='sensor'))continue;if(Math.hypot(r.e,r.n)>15)continue;
+  const y=r.type==='stone'?1.7:(id==='S-05'?0.15:id==='S-07'?1.2:id==='S-02'?1.0:mound(r.e,-r.n)+0.4);
+  const b=document.createElement('button');b.type='button';b.className='hs '+r.type+' '+(r.st==='alert'?'alert':'');b.innerHTML=`<i></i>${esc(id)}${r.type==='sensor'?' · '+r.rh+'%':''}`;b.onclick=()=>{select(id,{fly:false});focus(id);};
+  hot.appendChild(b);spots.push({id,el:b,v:new THREE.Vector3(r.e,y,-r.n),inner:!!r.inner});}
+ const cb=document.createElement('button');cb.type='button';cb.className='hs';cb.innerHTML='<i></i>Chamber · go inside';cb.onclick=()=>setInside(true);hot.appendChild(cb);spots.push({id:'chamber',el:cb,v:new THREE.Vector3(0,H+0.6,0),inner:false});
+ const outside={p:new THREE.Vector3(13,10,15),t:new THREE.Vector3(0,1,0)};
+ const insideV={p:new THREE.Vector3(-1.6,1.25,2.2),t:new THREE.Vector3(1.4,1.0,-0.6)};
+ let anim=null;const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const go=(p,t)=>{if(reduce){cam.position.copy(p);ctl.target.copy(t);return;}anim={p0:cam.position.clone(),t0:ctl.target.clone(),p,t,s:performance.now()};};
+ function setInside(v){S.inside=v;outer.visible=!v;ground.visible=!v;document.querySelector('#inside span').textContent=v?'Go outside':'Go inside';ctl.minDistance=v?0.3:4;ctl.maxDistance=v?4:80;go(v?insideV.p:outside.p,v?insideV.t:outside.t);}
+ function focus(id){const r=R[id];if(!r||r.e==null)return;if(r.inner){if(!S.inside)setInside(true);const tgt=new THREE.Vector3(r.e,r.type==='stone'?1.0:(id==='S-05'?0.3:1.1),-r.n);const dir=tgt.clone().setY(0).normalize();go(tgt.clone().sub(dir.multiplyScalar(-0.1)).add(new THREE.Vector3(-dir.x*0+0,0.15,0)).lerp(new THREE.Vector3(0,1.2,0),0.85),tgt);}else{if(S.inside)setInside(false);go(new THREE.Vector3(r.e+10,9,-r.n+12),new THREE.Vector3(r.e,0.5,-r.n));}}
+ const size=()=>{const w=el.clientWidth,h=el.clientHeight;ren.setSize(w,h,false);ren.domElement.style.width='100%';ren.domElement.style.height='100%';cam.aspect=w/h;cam.updateProjectionMatrix();};
+ new ResizeObserver(size).observe(el);cam.position.copy(outside.p);ctl.target.copy(outside.t);size();
+ const tmp=new THREE.Vector3();
+ ren.setAnimationLoop(t=>{if(!document.body.classList.contains('v3d'))return;
+  if(anim){const k=Math.min(1,(t-anim.s)/900),e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;cam.position.lerpVectors(anim.p0,anim.p,e);ctl.target.lerpVectors(anim.t0,anim.t,e);if(k>=1)anim=null;}
+  ctl.update();ren.render(scene,cam);const w=el.clientWidth,h=el.clientHeight;
+  for(const s of spots){tmp.copy(s.v).project(cam);const vis=tmp.z<1&&Math.abs(tmp.x)<1.05&&Math.abs(tmp.y)<1.05&&(S.inside?s.inner:!s.inner)&&(s.id==='chamber'||R[s.id].type!=='stone'||S.layers.stone)&&(s.id==='chamber'||R[s.id].type!=='sensor'||S.layers.sensor);
+   s.el.style.display=vis?'flex':'none';if(vis){s.el.style.left=((tmp.x+1)/2*w)+'px';s.el.style.top=((1-tmp.y)/2*h)+'px';}s.el.classList.toggle('sel',s.id===S.sel);}});
+ window.K3={show:size,focus,setInside,points:v=>{mat.size=0.012*v;},zoom:f=>{cam.position.sub(ctl.target).multiplyScalar(f).add(ctl.target);}};
+ if(S.sel)focus(S.sel);
+};
+</script>
+</body>
+</html>
