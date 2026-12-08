@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hazel map layout: component architecture</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f5f0,#1d1c1a);--card:light-dark(#fffdf9,#26251f);--ink:light-dark(#1f1e1b,#f1eee7);--muted:light-dark(#5e5a51,#b9b3a7);--line:light-dark(#dcd7cc,#423f39);--accent:light-dark(#2f6f9f,#7cb6e0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:48px 24px 80px}
+h1{font-size:32px;line-height:1.2;margin:0 0 8px}
+h2{font-size:21px;margin:48px 0 8px}
+.lede{color:var(--muted);max-width:70ch;margin:0 0 8px}
+figure{margin:20px 0 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+figcaption{color:var(--muted);font-size:14px;margin-top:12px;max-width:80ch}
+svg{display:block;width:100%;height:auto;color:var(--ink);font-family:Inter,system-ui,sans-serif}
+p,li{max-width:75ch}
+code{font-size:.9em;background:light-dark(#ece9e1,#2c2a26);padding:1px 5px;border-radius:5px}
+ol li,ul li{margin:6px 0}
+.note{color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>Hazel map layout: component architecture</h1>
+<p class="lede">A draft for discussion. There are three layers of Lit elements: one shell, a generic panel, and the content modules that sit in its slots. The shell is the only thing that talks to Starches, and components never talk to each other directly. <code>hazel-</code> is a placeholder prefix.</p>
+
+<h2>What sits where</h2>
+<figure>
+<svg viewBox="0 0 1000 620" role="img" aria-label="The map shell holds four hazel-panel elements (top, left, right, bottom) around a stage. Each panel's content comes in through named slots. The stage holds the Starches map element or the 3D scan view.">
+ <g fill="none" stroke="currentColor" stroke-width="1.5">
+  <rect x="10" y="10" width="980" height="600" rx="14" stroke-width="2"/>
+  <rect x="30" y="60" width="940" height="74" rx="10"/>
+  <rect x="30" y="150" width="250" height="334" rx="10"/>
+  <rect x="300" y="150" width="400" height="334" rx="10" stroke-dasharray="6 5"/>
+  <rect x="720" y="150" width="250" height="334" rx="10"/>
+  <rect x="30" y="500" width="940" height="94" rx="10"/>
+ </g>
+ <g fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1">
+  <rect x="46" y="94" width="150" height="30" rx="6"/><rect x="380" y="94" width="240" height="30" rx="6"/><rect x="756" y="94" width="198" height="30" rx="6"/>
+  <rect x="46" y="212" width="218" height="34" rx="6"/><rect x="46" y="254" width="218" height="214" rx="6"/>
+  <rect x="62" y="296" width="186" height="34" rx="6"/><rect x="62" y="338" width="186" height="64" rx="6"/><rect x="62" y="410" width="186" height="34" rx="6"/>
+  <rect x="320" y="206" width="360" height="84" rx="8"/><rect x="320" y="306" width="360" height="84" rx="8"/>
+  <rect x="736" y="254" width="218" height="34" rx="6"/><rect x="736" y="296" width="218" height="34" rx="6"/><rect x="736" y="338" width="218" height="34" rx="6"/>
+  <rect x="46" y="546" width="130" height="34" rx="6"/>
+  <rect x="200" y="546" width="100" height="34" rx="6"/><rect x="310" y="546" width="100" height="34" rx="6"/><rect x="420" y="546" width="100" height="34" rx="6"/><rect x="530" y="546" width="100" height="34" rx="6"/><rect x="640" y="546" width="100" height="34" rx="6"/><rect x="750" y="546" width="100" height="34" rx="6"/>
+ </g>
+ <rect x="736" y="212" width="218" height="34" rx="6" fill="none" stroke="var(--accent)" stroke-width="2"/>
+ <g fill="currentColor" font-size="13">
+  <text x="30" y="40" font-size="15" font-weight="700">&lt;hazel-map-shell&gt;</text>
+  <text x="970" y="40" text-anchor="end" fill-opacity=".7">state: selection · trail · view · filters · each panel's state + active</text>
+  <text x="46" y="82" font-weight="600">&lt;hazel-panel position="top"&gt;</text><text x="954" y="82" text-anchor="end" fill-opacity=".7">always open</text>
+  <text x="121" y="114" text-anchor="middle">slot: brand</text><text x="500" y="114" text-anchor="middle">slot: search (Pagefind)</text><text x="855" y="114" text-anchor="middle">slot: panel buttons</text>
+  <text x="46" y="174" font-weight="600">&lt;hazel-panel position="left"&gt;</text>
+  <text x="46" y="194" fill-opacity=".7">open · collapsed</text>
+  <text x="155" y="234" text-anchor="middle">slot: type bar</text>
+  <text x="155" y="276" text-anchor="middle">slot: result-list</text>
+  <text x="155" y="318" text-anchor="middle">resource-card</text>
+  <text x="155" y="366" text-anchor="middle">resource-card</text><text x="155" y="384" text-anchor="middle" fill-opacity=".7">(expanded in place)</text>
+  <text x="155" y="432" text-anchor="middle">resource-card</text>
+  <text x="320" y="180" font-weight="600">stage: not a panel</text>
+  <text x="320" y="196" fill-opacity=".7">shell.view picks which one shows</text>
+  <text x="500" y="244" text-anchor="middle" font-weight="600">Starches map element</text><text x="500" y="264" text-anchor="middle" fill-opacity=".7">existing, from @scope/map</text>
+  <text x="500" y="344" text-anchor="middle" font-weight="600">&lt;hazel-scan-view&gt;</text><text x="500" y="364" text-anchor="middle" fill-opacity=".7">3D, loaded only where a site has scans</text>
+  <text x="736" y="174" font-weight="600">&lt;hazel-panel position="right"&gt;</text>
+  <text x="736" y="194" fill-opacity=".7">open · hidden</text>
+  <text x="845" y="234" text-anchor="middle" fill="var(--accent)" font-weight="600">slot: related-trail (active)</text>
+  <text x="845" y="276" text-anchor="middle">slot: alerts-list</text>
+  <text x="845" y="318" text-anchor="middle">slot: site-info</text>
+  <text x="845" y="360" text-anchor="middle">slot: saved</text>
+  <text x="736" y="410" fill-opacity=".7">active = the one slot shown;</text>
+  <text x="736" y="428" fill-opacity=".7">no tabs, buttons in the top</text>
+  <text x="736" y="446" fill-opacity=".7">panel set it via the shell</text>
+  <text x="46" y="526" font-weight="600">&lt;hazel-panel position="bottom"&gt;</text><text x="954" y="526" text-anchor="end" fill-opacity=".7">active = the open tool, shown above the dock</text>
+  <text x="111" y="568" text-anchor="middle">view switch</text>
+  <text x="250" y="568" text-anchor="middle">timeline</text><text x="360" y="568" text-anchor="middle">layers</text><text x="470" y="568" text-anchor="middle">filters</text><text x="580" y="568" text-anchor="middle">scan</text><text x="690" y="568" text-anchor="middle">measure</text><text x="800" y="568" text-anchor="middle">…more</text>
+ </g>
+</svg>
+<figcaption>One <code>hazel-panel</code> element, used four times. <code>position</code> sets the slide and collapse direction. <code>state</code> is open, collapsed or hidden, and each site decides which states a panel may use. <code>active</code> names the slot on show. Which modules go in which slots is site configuration; this figure shows Knockmany's.</figcaption>
+</figure>
+
+<h2>How data and events move</h2>
+<figure>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Starches and the shell exchange events and queries. The shell sets each panel's position, state and active slot, and passes data straight to the content inside the panel. Content sends events back up to the shell. Nothing talks sideways.">
+ <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="context-stroke"/></marker></defs>
+ <g fill="none" stroke="currentColor" stroke-width="1.5">
+  <rect x="10" y="90" width="180" height="120" rx="10"/>
+  <rect x="320" y="90" width="180" height="120" rx="10" stroke-width="2.5"/>
+  <rect x="630" y="90" width="360" height="120" rx="10"/>
+  <rect x="780" y="110" width="190" height="80" rx="8" stroke-opacity=".55"/>
+ </g>
+ <g fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#ah)">
+  <path d="M190 125H318"/><path d="M320 175H192"/>
+  <path d="M500 125H628"/><path d="M630 175H502"/>
+  <path d="M875 190C875 270 420 280 410 212"/>
+ </g>
+ <path d="M410 90C420 15 865 20 875 108" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah)"/>
+ <g fill="currentColor" font-size="13" text-anchor="middle">
+  <text x="100" y="128" font-weight="700">Starches</text>
+  <text x="100" y="150" fill-opacity=".7">site instance · Pagefind</text>
+  <text x="100" y="168" fill-opacity=".7">Rós Madair · map element</text>
+  <text x="410" y="138" font-weight="700">map shell</text>
+  <text x="410" y="160" fill-opacity=".7">shared state</text>
+  <text x="410" y="178" fill-opacity=".7">only door to Starches</text>
+  <text x="705" y="138" font-weight="700">panel</text>
+  <text x="705" y="160" fill-opacity=".7">layout + behaviour</text>
+  <text x="705" y="178" fill-opacity=".7">no data</text>
+  <text x="875" y="146" font-weight="700">content module</text>
+  <text x="875" y="166" fill-opacity=".7">in a named slot</text>
+  <text x="255" y="116">select · bounds</text>
+  <text x="255" y="196">queries · select</text>
+  <text x="565" y="100">position</text><text x="565" y="116">state · active</text>
+  <text x="565" y="196">toggle request</text>
+  <text x="640" y="34" fill="var(--accent)" font-weight="600">data as properties: skips the panel</text>
+  <text x="640" y="290">events up: hazel-select · hazel-open-panel · hazel-tool</text>
+ </g>
+</svg>
+<figcaption>The shell is the hub. Slotted content stays in the page's own DOM, so the shell sets properties on it directly (the blue arrow). The panel never has to understand the data, which is what keeps it generic. Every change goes up as an event, and the shell decides what follows.</figcaption>
+</figure>
+
+<h2>Two clicks, step by step</h2>
+<p><b>The Alerts button in the top panel</b></p>
+<ol>
+ <li>The button fires <code>hazel-open-panel</code> with <code>{position: "right", view: "alerts"}</code>.</li>
+ <li>The shell sets the right panel to <code>state="open"</code> and <code>active="alerts"</code>. Pressing the button again sets <code>hidden</code>.</li>
+ <li>The shell passes the open alerts to <code>alerts-list</code> as a property.</li>
+</ol>
+<p><b>A linked card in the related trail</b></p>
+<ol>
+ <li><code>related-trail</code> fires <code>hazel-select</code> with <code>{id: "C5", push: true}</code>.</li>
+ <li>The shell updates <code>selection</code> and <code>trail</code>, then tells Starches about the selection.</li>
+ <li>The map element highlights C5. The shell asks Rós Madair for C5's links and passes them back to <code>related-trail</code> and the left panel's cards.</li>
+</ol>
+
+<h2>Lit notes</h2>
+<ul>
+ <li>Each element gets its own package entry, following the Starches rule that importing an element registers its tag. A site that has no scans never loads <code>hazel-scan-view</code>.</li>
+ <li>Events are <code>bubbles: true, composed: true</code>, so they reach the shell from inside any panel's shadow DOM.</li>
+ <li>The shell could hand down shared state with <code>@lit/context</code> rather than setting properties one by one. Data still only comes from the shell, and deeply nested content doesn't need wiring.</li>
+ <li>The panel handles accessibility once for every position: a labelled landmark, <code>aria-expanded</code> on its toggle, Escape to close, and focus going back to the button that opened it.</li>
+ <li>On narrow screens the shell can switch a side panel to <code>position="bottom"</code>, so it becomes a sheet that slides up, and nothing inside it changes.</li>
+</ul>
+<p class="note">Open question: the shell owns only shared state. Scroll position, hover, and whether a card is expanded stay inside each component, so the shell doesn't grow into a component that has to know everything.</p>
+</main>
+</body>
+</html>

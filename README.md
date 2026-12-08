@@ -8,4 +8,6 @@ An interactive design prototype of the map interface for the Knockmany Tomb moni
 
 Two static files: `index.html`, and `tiles.json`, which holds the map tiles packed into one file. Serve them from any static host, such as GitHub Pages. Opening the file straight from disk won't work, because the page has to fetch `tiles.json`.
 
+The component architecture draft is in `architecture.html`.
+
 Imagery © Esri, Maxar. Check the licence before any public or production use.
